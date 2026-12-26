@@ -22,7 +22,7 @@ for n in 1 2; do
   go test ./cmd/promtool/ -run "$T" -count=1 -v > "$OUT/test-after-new-$n.txt" 2>&1; expect "after, new test, run $n, exit" $? 0
   go test ./cmd/promtool/ -run "$CONTROL" -count=1 -v > "$OUT/test-after-control-$n.txt" 2>&1; expect "after, existing dump tests, run $n, exit" $? 0
 done
-go test ./cmd/promtool/ -count=1 > "$OUT/test-after-package.txt" 2>&1; expect "after, whole package cmd/promtool, exit" $? 0
+go test -race ./cmd/promtool/ -count=1 > "$OUT/test-after-package-race.txt" 2>&1; expect "after, go test -race ./cmd/promtool/ (whole package), exit" $? 0
 go build -o "$OUT/promtool-after" ./cmd/promtool || { say "WRONG build after"; FAIL=1; }
 
 say "== tests without the fix (tsdb.go from $BASE, test file kept)"
