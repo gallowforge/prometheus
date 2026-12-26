@@ -1,0 +1,81 @@
+name: proof promtool tsdb dump write errors
+on:
+  push:
+    branches: [proof-promtool-dump-write-errors]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BASE: e35825187246efe0da4728c9b1819c4392affcdc
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+          cache: false
+      - run: bash proof/run.sh "$BASE" "$RUNNER_TEMP/proof-out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-linux
+          path: ${{ runner.temp }}/proof-out
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+          cache: false
+      - name: tests with and without the fix
+        shell: bash
+        run: |
+          set -u
+          mkdir -p out; fail=0
+          go version | tee out/go-version.txt
+          go test ./cmd/promtool/ -vet=off -run 'TestTSDBDump|TestFormatSeriesSet' -count=1 -v > out/test-after.txt 2>&1; rc=$?
+          echo "after, dump tests, exit $rc (want 0)" | tee -a out/summary.txt; [ $rc = 0 ] || fail=1
+          git show "$BASE:cmd/promtool/tsdb.go" > cmd/promtool/tsdb.go
+          go test ./cmd/promtool/ -vet=off -run 'TestTSDBDumpReturnsWriteError' -count=1 -v > out/test-before.txt 2>&1; rc=$?
+          n=$(grep -c -- '--- FAIL: TestTSDBDumpReturnsWriteError/' out/test-before.txt)
+          echo "before, new test, exit $rc (want 1), FAIL lines $n (want 3)" | tee -a out/summary.txt; [ $rc = 1 ] && [ "$n" = 3 ] || fail=1
+          tail -40 out/test-before.txt
+          exit $fail
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-windows
+          path: out
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+          cache: false
+      - id: v
+        run: echo "version=$(make print-golangci-lint-version)" >> "$GITHUB_OUTPUT"
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          args: --verbose ./cmd/promtool/...
+          version: ${{ steps.v.outputs.version }}
