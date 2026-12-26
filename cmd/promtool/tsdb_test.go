@@ -265,6 +265,32 @@ func TestFormatSeriesSetReturnsIteratorError(t *testing.T) {
 	}
 }
 
+func TestTSDBDumpReturnsWriteError(t *testing.T) {
+	storage := promqltest.LoadedStorage(t, `
+		load 1m
+			metric{foo="bar"} 1 2 3
+	`)
+
+	for name, format := range map[string]SeriesSetFormatter{
+		"prom":        formatSeriesSet,
+		"seriesjson":  formatSeriesSetLabelsToJSON,
+		"openmetrics": formatSeriesSetOpenMetrics,
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Stdout is a closed file, so every write to it fails.
+			f, err := os.CreateTemp(t.TempDir(), "stdout")
+			require.NoError(t, err)
+			require.NoError(t, f.Close())
+			oldStdout := os.Stdout
+			os.Stdout = f
+			t.Cleanup(func() { os.Stdout = oldStdout })
+
+			err = dumpTSDBData(context.Background(), storage.Dir(), "", math.MinInt64, math.MaxInt64, []string{"{__name__=~'(?s:.*)'}"}, format, parser.NewParser(parser.Options{}))
+			require.ErrorIs(t, err, os.ErrClosed)
+		})
+	}
+}
+
 type singleSeriesSet struct {
 	series storage.Series
 	done   bool

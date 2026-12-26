@@ -761,7 +761,11 @@ func dumpTSDBData(ctx context.Context, dbDir, sandboxDirRoot string, mint, maxt 
 	return nil
 }
 
-func formatSeriesSet(ss storage.SeriesSet) error {
+func formatSeriesSet(ss storage.SeriesSet) (err error) {
+	w := bufio.NewWriter(os.Stdout)
+	defer func() {
+		err = errors.Join(err, w.Flush())
+	}()
 	for ss.Next() {
 		series := ss.At()
 		lbs := series.Labels()
@@ -770,13 +774,13 @@ func formatSeriesSet(ss storage.SeriesSet) error {
 			switch valType {
 			case chunkenc.ValFloat:
 				ts, val := it.At()
-				fmt.Printf("%s %g %d\n", lbs, val, ts)
+				fmt.Fprintf(w, "%s %g %d\n", lbs, val, ts)
 			case chunkenc.ValFloatHistogram:
 				ts, fh := it.AtFloatHistogram(nil)
-				fmt.Printf("%s %s %d\n", lbs, fh.String(), ts)
+				fmt.Fprintf(w, "%s %s %d\n", lbs, fh.String(), ts)
 			case chunkenc.ValHistogram:
 				ts, h := it.AtHistogram(nil)
-				fmt.Printf("%s %s %d\n", lbs, h.String(), ts)
+				fmt.Fprintf(w, "%s %s %d\n", lbs, h.String(), ts)
 			default:
 				return fmt.Errorf("unknown sample type %s", valType.String())
 			}
@@ -830,7 +834,11 @@ func CondensedString(metricName string, ls labels.Labels) string {
 	return b.String()
 }
 
-func formatSeriesSetLabelsToJSON(ss storage.SeriesSet) error {
+func formatSeriesSetLabelsToJSON(ss storage.SeriesSet) (err error) {
+	w := bufio.NewWriter(os.Stdout)
+	defer func() {
+		err = errors.Join(err, w.Flush())
+	}()
 	seriesCache := make(map[string]struct{})
 	for ss.Next() {
 		series := ss.At()
@@ -847,14 +855,18 @@ func formatSeriesSetLabelsToJSON(ss storage.SeriesSet) error {
 
 		s := string(b)
 		if _, ok := seriesCache[s]; !ok {
-			fmt.Println(s)
+			fmt.Fprintln(w, s)
 			seriesCache[s] = struct{}{}
 		}
 	}
 	return nil
 }
 
-func formatSeriesSetOpenMetrics(ss storage.SeriesSet) error {
+func formatSeriesSetOpenMetrics(ss storage.SeriesSet) (err error) {
+	w := bufio.NewWriter(os.Stdout)
+	defer func() {
+		err = errors.Join(err, w.Flush())
+	}()
 	for ss.Next() {
 		series := ss.At()
 		lbs := series.Labels()
@@ -863,13 +875,13 @@ func formatSeriesSetOpenMetrics(ss storage.SeriesSet) error {
 		it := series.Iterator(nil)
 		for it.Next() == chunkenc.ValFloat {
 			ts, val := it.At()
-			fmt.Printf("%s %g %.3f\n", CondensedString(metricName, lbs), val, float64(ts)/1000)
+			fmt.Fprintf(w, "%s %g %.3f\n", CondensedString(metricName, lbs), val, float64(ts)/1000)
 		}
 		if it.Err() != nil {
 			return it.Err()
 		}
 	}
-	fmt.Println("# EOF")
+	fmt.Fprintln(w, "# EOF")
 	return nil
 }
 
