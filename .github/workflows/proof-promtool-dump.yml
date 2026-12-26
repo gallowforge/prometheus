@@ -45,7 +45,7 @@ jobs:
       - name: tests with and without the fix
         shell: bash
         run: |
-          set -u
+          set +e -u
           mkdir -p out; fail=0
           go version | tee out/go-version.txt
           go test ./cmd/promtool/ -vet=off -run 'TestTSDBDump|TestFormatSeriesSet' -count=1 -v > out/test-after.txt 2>&1; rc=$?
